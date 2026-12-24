@@ -1,0 +1,43 @@
+name: Sync Direct Employer Jobs
+
+on:
+  schedule:
+    # Run every 2 hours (UTC)
+    - cron: "0 */2 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install Python dependencies
+        run: pip install -r backend/requirements.txt
+
+      - name: Fetch live US direct-employer jobs
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: python backend/sync_jobs.py
+
+      - name: Commit updated public/jobs.json if changed
+        run: |
+          if git diff --quiet public/jobs.json; then
+            echo "No job changes detected."
+            exit 0
+          fi
+          git config user.name "westrel-bot"
+          git config user.email "support@westrel.tech"
+          git add public/jobs.json
+          git commit -m "chore(jobs): sync fresh US direct-employer openings"
+          git push
